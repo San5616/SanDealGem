@@ -1543,6 +1543,8 @@
         colConfig.cols.actualGot.show = true;
         medKpis.forEach(el => el.style.display = '');
       }
+               if (typeof selectedOrderNos !== 'undefined' && selectedOrderNos.size > 0) updateBulkBarUI();
+ 
     }
 
     function toggleMediatorSafeMode() {
@@ -3072,11 +3074,86 @@
       updateBulkBarUI();
     }
 
-    function updateBulkBarUI() {
+        function updateBulkBarUI() {
       const bar = document.getElementById('bulkActionBar');
-      document.getElementById('bulkSelectedCount').textContent = `${selectedOrderNos.size} Selected`;
-      bar.classList.toggle('active', selectedOrderNos.size > 0);
+      if (!bar) return;
+      const count = selectedOrderNos.size;
+      document.getElementById('bulkSelectedCount').textContent = `${count} Selected`;
+      bar.classList.toggle('active', count > 0);
+
+      let strip = document.getElementById('bulkSelectedTotalsStrip');
+      if (!strip) {
+        strip = document.createElement('div');
+        strip.id = 'bulkSelectedTotalsStrip';
+        strip.style.cssText = 'width:100%;display:flex;align-items:center;gap:5px;overflow-x:auto;padding-bottom:6px;margin-bottom:2px;border-bottom:1px dashed var(--border-color);scrollbar-width:none;white-space:nowrap;font-size:0.68rem;';
+        bar.insertBefore(strip, bar.firstChild);
+      }
+
+      if (count === 0) {
+        strip.innerHTML = '';
+        return;
+      }
+
+      let totalPrice = 0, totalMedLess = 0, totalMedToGet = 0, totalBuyerLess = 0, totalBuyerToGet = 0;
+      const selectedObjs = [];
+
+      selectedOrderNos.forEach(no => {
+        const o = allOrders.find(x => String(x.orderNo) === String(no));
+        if (!o) return;
+        selectedObjs.push(o);
+        const p = Number(o.pricePaid) || 0;
+        const bLess = Math.abs(Number(o.buyerLess) || 0);
+        const bToGet = Number(o.buyerToGet) || 0;
+        const mLess = (typeof buyerParityTrustMode !== 'undefined' && buyerParityTrustMode) ? -bLess : (Number(o.less) || 0);
+        const mToGet = (typeof buyerParityTrustMode !== 'undefined' && buyerParityTrustMode) ? bToGet : (Number(o.toGet) || 0);
+
+        totalPrice += p;
+        totalMedLess += mLess;
+        totalMedToGet += mToGet;
+        totalBuyerLess += bLess;
+        totalBuyerToGet += bToGet;
+      });
+
+      const showMed = (typeof mediatorSafeMode === 'undefined') ? true : !mediatorSafeMode;
+      const pill = 'padding:3px 7px;border-radius:6px;background:var(--bg-primary);border:1px solid var(--border-color);display:inline-flex;align-items:center;gap:3px;';
+
+      strip.innerHTML = `
+        ${showMed ? `
+          <span class="mono" style="${pill}border-color:#22c55e;background:rgba(34,197,94,0.16);color:#22c55e;font-weight:800;">
+            M.ToGet: ${SD.formatCurrency(totalMedToGet)}
+          </span>
+        ` : ''}
+        <span class="mono" style="${pill}border-color:var(--accent);background:var(--accent-glow);color:var(--accent);font-weight:800;">
+          B.ToGet: ${SD.formatCurrency(totalBuyerToGet)}
+        </span>
+        <span class="mono" style="${pill}color:var(--text-primary);font-weight:700;">
+          Price: ${SD.formatCurrency(totalPrice)}
+        </span>
+        ${showMed ? `
+          <span class="mono" style="${pill}color:#d97706;font-weight:700;">
+            M.Less: ${SD.formatCurrency(totalMedLess)}
+          </span>
+        ` : ''}
+        <span class="mono" style="${pill}color:#ef4444;font-weight:700;">
+          B.Less: -${SD.formatCurrency(totalBuyerLess)}
+        </span>
+        <button type="button" class="btn" style="padding:2px 6px;font-size:0.62rem;" onclick="copySelectedBulkTotals()" title="Copy Selected Totals">📋</button>
+      `;
+
+      window._lastBulkTotalsText = [
+        `Selected (${selectedObjs.length}): ${selectedObjs.map(o => '#' + o.orderNo).join(', ')}`,
+        `Price: ${SD.formatCurrency(totalPrice)}`,
+        showMed ? `M.Less: ${SD.formatCurrency(totalMedLess)} | M.ToGet: ${SD.formatCurrency(totalMedToGet)}` : '',
+        `B.Less: -${SD.formatCurrency(totalBuyerLess)} | B.ToGet: ${SD.formatCurrency(totalBuyerToGet)}`
+      ].filter(Boolean).join(' | ');
     }
+
+    function copySelectedBulkTotals() {
+      if (window._lastBulkTotalsText) {
+        SD.copyText(window._lastBulkTotalsText, 'Selected Orders Total');
+      }
+    }
+
 
           let pendingBulkActionType = '';
 
